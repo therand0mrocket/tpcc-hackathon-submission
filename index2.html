@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>How to train your AI</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #0f0f0f; color: #e0e0e0; display: flex; flex-direction: column; align-items: center; padding: 20px; margin: 0; }
+        .nav { margin-bottom: 20px; display: flex; gap: 8px; background: #1a1a1a; padding: 8px; border-radius: 50px; border: 1px solid #333; }
+        .container { display: flex; gap: 30px; max-width: 1250px; flex-wrap: wrap; justify-content: center; }
+        canvas { border: 2px solid #00ffcc; background: #000; border-radius: 8px; cursor: crosshair; box-shadow: 0 0 20px rgba(0,255,204,0.2); }
+        .panel { background: #1a1a1a; padding: 25px; border-radius: 15px; width: 400px; border: 1px solid #333; height: fit-content; }
+        
+        .mode-btn { padding: 10px 18px; border: none; border-radius: 25px; cursor: pointer; background: transparent; color: #888; font-weight: bold; font-size: 0.85em; transition: 0.3s; }
+        .active-mode { background: #00ffcc; color: #000; }
+        button.action { width: 100%; padding: 12px; cursor: pointer; border: none; border-radius: 8px; font-weight: bold; margin-top: 10px; transition: 0.2s; }
+        .btn-main { background: #00ffcc; color: #000; }
+        .btn-sec { background: #333; color: #fff; }
+        .btn-fail { background: #ff4444; color: #fff; }
+        .btn-erase { background: #555; color: #ff4444; border: 1px solid #ff4444; margin-top: 5px; }
+
+        .control-group { margin-bottom: 15px; padding: 12px; background: #222; border-radius: 10px; border: 1px solid #333; }
+        .param-label { color: #00ffcc; font-size: 0.85em; font-weight: bold; }
+        .desc { font-size: 0.72em; color: #aaa; margin-top: 4px; display: block; line-height: 1.3; }
+        
+        .fail-box { border: 1px solid #ff4444; padding: 12px; border-radius: 8px; margin-top: 15px; background: rgba(255, 68, 68, 0.05); }
+        .fail-title { color: #ff4444; font-weight: bold; font-size: 0.75em; display: block; margin-bottom: 8px; text-transform: uppercase; }
+        
+        .stats-box { background: #000; border: 1px solid #333; padding: 15px; border-radius: 10px; margin-top: 20px; width: 400px; box-sizing: border-box; }
+        .stat-line { display: flex; justify-content: space-between; margin-bottom: 5px; font-family: monospace; }
+        .cost-bar-bg { width: 100%; height: 8px; background: #222; border-radius: 4px; overflow: hidden; margin: 8px 0; }
+        .cost-bar-fill { height: 100%; background: #00ffcc; width: 0%; transition: width 0.1s; }
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+    <h1>How to train your AI</h1>
+    <div class="nav">
+        <button id="navINFO" class="mode-btn active-mode" onclick="switchMode('INFO')">Information</button>
+        <button id="navRL" class="mode-btn" onclick="switchMode('RL')">Reinforcement</button>
+        <button id="navPR" class="mode-btn" onclick="switchMode('PR')">Supervised</button>
+        <button id="navUL" class="mode-btn" onclick="switchMode('UL')">Unsupervised</button>
+    </div>
+
+    <div class="container">
+        <div id="visArea" class="hidden">
+            <canvas id="mainCanvas" width="400" height="400"></canvas>
+            <div class="stats-box">
+                <div class="stat-line"><span>COST FUNCTION</span><span id="costVal" style="color:#00ffcc">0.000</span></div>
+                <div class="cost-bar-bg"><div class="cost-bar-fill" id="costBar"></div></div>
+                <div id="rlStats">
+                    <div class="stat-line"><span>EPISODES:</span><span id="epCount">0</span></div>
+                    <div class="stat-line"><span>SUCCESSES:</span><span id="winCount">0</span></div>
+                </div>
+            </div>
+        </div>
+
+        <div id="infoPanel" class="panel" style="width: 600px;">
+            <h3>The Three Pillars of Machine Learning</h3>
+            <div class="control-group">
+                <span class="param-label">Reinforcement Learning</span>
+                <span class="desc">Learning via Trial and Error. The agent receives rewards for reaching goals and penalties for hitting walls. It uses these to build a "Q-Table" map of the environment.</span>
+            </div>
+            <div class="control-group">
+                <span class="param-label">Supervised Learning</span>
+                <span class="desc">Learning via Labeled Examples. You provide the AI with patterns and tell it what they are (e.g., "This is a Square"). It creates a dataset to recognize future drawings.</span>
+            </div>
+            <div class="control-group">
+                <span class="param-label">Unsupervised Learning</span>
+                <span class="desc">Finding Hidden Structures. The AI looks at raw data points and tries to group them based on similarity without being told what the groups represent.</span>
+            </div>
+            <button class="action btn-main" onclick="switchMode('RL')">Enter Simulator</button>
+        </div>
+
+        <div id="rlPanel" class="panel hidden">
+            <h3>RL Pillars</h3>
+            <div class="control-group">
+                <span class="param-label">Movement Rate: <span id="mvTxt">1x</span></span>
+                <input type="range" id="mvSlider" min="1" max="20" value="1">
+                <span class="desc">Speed multiplier. 20x skips the boring early stages by processing episodes instantly.</span>
+            </div>
+            <div class="control-group">
+                <span class="param-label">Exploration (ε): <span id="epsTxt">100%</span></span>
+                <input type="range" id="epsSlider" min="0" max="100" value="100">
+                <span class="desc">Chance to try random moves. High ε finds the goal; low ε perfects the known path.</span>
+            </div>
+            <div class="control-group">
+                <span class="param-label">Learning Rate (α): <span id="lrTxt">0.5</span></span>
+                <input type="range" id="lrSlider" min="1" max="100" value="50">
+                <span class="desc">How much new rewards change memory. High α is reactive; low α is stable.</span>
+            </div>
+            <button class="action btn-main" id="rlToggle">Start Training</button>
+            <button class="action btn-erase" onclick="eraseRL()">ERASE Q-TABLE MEMORY</button>
+
+            <div class="fail-box">
+                <span class="fail-title">Failure Scenarios</span>
+                <button class="action btn-fail" onclick="failRL('rand')">Pure Randomness</button>
+                <span class="desc"><b>Failure:</b> ε is 100%. The agent hits the goal by luck but never saves the path.</span>
+                <button class="action btn-fail" onclick="failRL('frozen')">The Frozen Brain</button>
+                <span class="desc"><b>Failure:</b> ε is 0% with no prior data. The agent is paralyzed.</span>
+            </div>
+        </div>
+
+        <div id="prPanel" class="panel hidden">
+            <h3>Supervised Memory</h3>
+            <input type="text" id="labelIn" placeholder="Shape Name..." style="width:100%; padding:10px; margin-bottom:10px; background:#000; color:#fff; border:1px solid #444; border-radius:5px;">
+            <button class="action btn-main" onclick="savePattern()">Add Pattern</button>
+            <div id="prediction" style="font-size:1.5em; text-align:center; color:#00ffcc; margin:15px 0; border:1px solid #333; padding:10px;">---</div>
+            <button class="action btn-erase" onclick="erasePR()">ERASE DATASET MEMORY</button>
+
+            <div class="fail-box">
+                <span class="fail-title">Failure Scenarios</span>
+                <button class="action btn-fail" onclick="triggerOverfit()">Simulate Overfitting</button>
+                <span class="desc"><b>Failure:</b> Forces "Square" 100x. AI becomes so biased it classifies almost anything as a Square.</span>
+            </div>
+        </div>
+
+        <div id="ulPanel" class="panel hidden">
+            <h3>Clustering Logic</h3>
+            <div class="control-group">
+                <span class="param-label">K-Centroids: <span id="kTxt">3</span></span>
+                <input type="range" id="kSlider" min="2" max="6" value="3" oninput="handleKChange()">
+            </div>
+            <button class="action btn-sec" onclick="clearUL()">Clear Points</button>
+            <div class="fail-box">
+                <span class="fail-title">Failure Scenarios</span>
+                <button class="action btn-fail" onclick="failUL()">Over-Segmentation</button>
+                <span class="desc"><b>Failure:</b> K is too high for data. AI splits one natural group into fake categories.</span>
+            </div>
+        </div>
+    </div>
+
+<script>
+    const canvas = document.getElementById('mainCanvas');
+    const ctx = canvas.getContext('2d');
+    const clusterColors = ['#00ffcc', '#ff00ff', '#ffff00', '#0077ff', '#ff4444', '#ffffff'];
+    let mode = 'INFO', isDrawing = false, pulse = 0, isOverfitted = false;
+    const res = 20, size = 400/res;
+
+    let agent = {x:0,y:0}, goal = {x:19,y:19}, isRLRunning = false, qTable = {}, episodes = 0, wins = 0;
+    let prGrid = Array(res*res).fill(0), prMemory = [];
+    let points = [], centroids = [];
+    const walls = [{x:5,y:5},{x:5,y:6},{x:10,y:10},{x:15,y:5}];
+
+    function switchMode(m) {
+        mode = m; isRLRunning = false;
+        document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active-mode'));
+        document.getElementById('nav'+m).classList.add('active-mode');
+        document.getElementById('visArea').classList.toggle('hidden', m === 'INFO');
+        document.getElementById('rlPanel').classList.toggle('hidden', m !== 'RL');
+        document.getElementById('prPanel').classList.toggle('hidden', m !== 'PR');
+        document.getElementById('ulPanel').classList.toggle('hidden', m !== 'UL');
+        document.getElementById('infoPanel').classList.toggle('hidden', m !== 'INFO');
+        document.getElementById('rlStats').classList.toggle('hidden', m !== 'RL');
+        if(m !== 'INFO') clearCanvas();
+    }
+
+    function updateCost(v) { document.getElementById('costVal').innerText = v.toFixed(3); document.getElementById('costBar').style.width = Math.min(v * 10, 100) + "%"; }
+
+    function stepRL() {
+        if(!isRLRunning || mode !== 'RL') return;
+        const speed = parseInt(document.getElementById('mvSlider').value);
+        document.getElementById('mvTxt').innerText = speed + "x";
+        for (let i = 0; i < speed; i++) {
+            const eps = document.getElementById('epsSlider').value / 100;
+            const lr = document.getElementById('lrSlider').value / 100;
+            let s = `${agent.x},${agent.y}`;
+            if(!qTable[s]) qTable[s] = [0,0,0,0];
+            let action = Math.random() < eps ? Math.floor(Math.random()*4) : qTable[s].indexOf(Math.max(...qTable[s]));
+            let nx = agent.x, ny = agent.y;
+            if(action===0 && ny>0) ny--; if(action===1 && ny<res-1) ny++;
+            if(action===2 && nx>0) nx--; if(action===3 && nx<res-1) nx++;
+            let reward = -0.1, done = false;
+            if(nx===goal.x && ny===goal.y) { reward=20; wins++; done=true; }
+            else if(walls.some(w=>w.x===nx && w.y===ny)) { reward=-10; done=true; }
+            else agent = {x:nx, y:ny};
+            let ns = `${nx},${ny}`; if(!qTable[ns]) qTable[ns] = [0,0,0,0];
+            let err = (reward + 0.9 * Math.max(...qTable[ns])) - qTable[s][action];
+            qTable[s][action] += lr * err;
+            if (i === 0) updateCost(Math.abs(err));
+            if(done) { episodes++; agent = {x:0, y:0}; break; }
+        }
+        document.getElementById('epCount').innerText = episodes; document.getElementById('winCount').innerText = wins;
+        document.getElementById('epsTxt').innerText = document.getElementById('epsSlider').value + "%";
+        document.getElementById('lrTxt').innerText = (document.getElementById('lrSlider').value / 100).toFixed(1);
+    }
+
+    function eraseRL() { qTable = {}; episodes = 0; wins = 0; agent = {x:0,y:0}; updateCost(0); }
+    function failRL(type) { eraseRL(); document.getElementById('epsSlider').value = (type === 'rand' ? 100 : 0); isRLRunning = true; }
+
+    function savePattern() {
+        const name = document.getElementById('labelIn').value.trim();
+        if(!name) return;
+        isOverfitted = false;
+        prMemory.push({label: name.toUpperCase(), data: [...prGrid]});
+        document.getElementById('labelIn').value = ""; clearCanvas();
+    }
+    function triggerOverfit() {
+        erasePR(); isOverfitted = true;
+        let overfitData = Array(res*res).fill(0);
+        for(let y=5; y<15; y++) for(let x=5; x<15; x++) overfitData[y*res + x] = 1;
+        for(let i=0; i<100; i++) prMemory.push({label: "SQUARE", data: [...overfitData]});
+        recognize();
+    }
+    function recognize() {
+        if(!prMemory.length) return;
+        let best = "???", minDist = Infinity;
+        prMemory.forEach(m => {
+            let d = prGrid.reduce((acc, v, i) => acc + (v !== m.data[i] ? 1 : 0), 0);
+            if(d < minDist) { minDist = d; best = m.label; }
+        });
+        let threshold = isOverfitted ? 300 : 85;
+        updateCost(minDist / 5);
+        document.getElementById('prediction').innerText = minDist > threshold ? "???" : best;
+    }
+    function erasePR() { prMemory = []; isOverfitted = false; document.getElementById('prediction').innerText = "---"; updateCost(0); }
+
+    function runKMeans() {
+        const K = parseInt(document.getElementById('kSlider').value);
+        document.getElementById('kTxt').innerText = K;
+        if(points.length < K) return;
+        if(centroids.length !== K) { centroids = []; for(let i=0; i<K; i++) centroids.push({x: points[i].x, y: points[i].y, id: i}); }
+        points.forEach(p => {
+            let dMin = Infinity;
+            centroids.forEach(c => {
+                let d = Math.pow(p.x-c.x, 2) + Math.pow(p.y-c.y, 2);
+                if(d < dMin) { dMin = d; p.cluster = c.id; }
+            });
+        });
+        centroids.forEach(c => {
+            let cp = points.filter(p => p.cluster === c.id);
+            if(cp.length) { c.x = cp.reduce((s,p)=>s+p.x,0)/cp.length; c.y = cp.reduce((s,p)=>s+p.y,0)/cp.length; }
+        });
+    }
+    function failUL() { document.getElementById('kSlider').value = 6; points = []; for(let i=0; i<10; i++) points.push({x: 100+Math.random()*40, y:100+Math.random()*40, cluster:-1}); handleKChange(); }
+
+    function clearCanvas() { prGrid.fill(0); points=[]; centroids=[]; updateCost(0); render(); }
+    function clearUL() { points=[]; centroids=[]; updateCost(0); render(); }
+    function handleKChange() { centroids = []; runKMeans(); }
+    canvas.onmousedown = (e) => { const rect = canvas.getBoundingClientRect(); const x = e.clientX-rect.left, y = e.clientY-rect.top; if(mode === 'PR') isDrawing = true; if(mode === 'UL') { points.push({x, y, cluster: -1}); runKMeans(); } };
+    window.onmouseup = () => { isDrawing = false; if(mode === 'PR') recognize(); };
+    canvas.onmousemove = (e) => { if(mode !== 'PR' || !isDrawing) return; const rect = canvas.getBoundingClientRect(); const gx = Math.floor((e.clientX-rect.left)/size), gy = Math.floor((e.clientY-rect.top)/size); if(gx>=0 && gx<res && gy>=0 && gy<res) { prGrid[gy*res+gx] = 1; render(); recognize(); } };
+
+    function render() {
+        ctx.clearRect(0,0,400,400);
+        pulse = (pulse + 0.1) % (Math.PI*2);
+        if(mode === 'RL') {
+            for(let x=0;x<res;x++) for(let y=0;y<res;y++){
+                let v = qTable[`${x},${y}`] ? Math.max(...qTable[`${x},${y}`]) : 0;
+                if(v>0){ ctx.fillStyle=`rgba(0,255,204,${v/15})`; ctx.fillRect(x*size,y*size,size,size); }
+            }
+            ctx.fillStyle="#0f0"; ctx.fillRect(goal.x*size, goal.y*size, size, size);
+            ctx.fillStyle="#f44"; walls.forEach(w=>ctx.fillRect(w.x*size, w.y*size, size, size));
+            ctx.fillStyle="#0af"; ctx.fillRect(agent.x*size+2, agent.y*size+2, size-4, size-4);
+        } else if(mode === 'PR') {
+            prGrid.forEach((p, i) => { if(p){ ctx.fillStyle="#00ffcc"; ctx.fillRect((i%res)*size, Math.floor(i/res)*size, size, size); } });
+        } else if(mode === 'UL') {
+            points.forEach(p => { ctx.fillStyle = p.cluster===-1?"#444":clusterColors[p.cluster%6]; ctx.beginPath(); ctx.arc(p.x, p.y, 4, 0, Math.PI*2); ctx.fill(); });
+            centroids.forEach(c => { ctx.strokeStyle = clusterColors[c.id%6]; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(c.x, c.y, 12 + Math.sin(pulse)*3, 0, Math.PI*2); ctx.stroke(); });
+        }
+    }
+    document.getElementById('rlToggle').onclick = () => { isRLRunning = !isRLRunning; document.getElementById('rlToggle').innerText = isRLRunning ? "Stop Training" : "Start Training"; };
+    setInterval(() => { if(mode==='RL') stepRL(); render(); }, 50);
+</script>
+</body>
+</html>
